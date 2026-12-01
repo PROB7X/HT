@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home Task — ИИ-решебник</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg1: #0b0e1f; --bg2: #141a33;
+    --glass: rgba(255,255,255,.06);
+    --stroke: rgba(255,255,255,.12);
+    --text: #eef0ff; --muted: #9aa1c4;
+    --accent1: #7c5cff; --accent2: #00d4ff;
+    --danger: #ff6b7d; --radius: 18px;
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 12% -10%, rgba(124,92,255,.28), transparent 60%),
+      radial-gradient(800px 500px at 95% 8%, rgba(0,212,255,.16), transparent 55%),
+      linear-gradient(160deg, var(--bg1), var(--bg2));
+    background-attachment: fixed;
+    overflow: hidden;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; max-width: 960px; margin: 0 auto; padding: 0 16px; }
+
+  /* ===== Шапка ===== */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .brand .sub { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 20px; background: linear-gradient(135deg, var(--accent1), var(--accent2));
+    box-shadow: 0 8px 24px rgba(124,92,255,.35);
+  }
+  .usage-chip {
+    font-size: 12px; text-align: right; padding: 8px 14px; border-radius: 12px;
+    border: 1px solid var(--stroke); background: var(--glass); backdrop-filter: blur(12px);
+  }
+  .usage-chip b { font-size: 14px; }
+  .usage-chip .t { color: var(--muted); }
+  .usage-chip.warn b { color: #ffd479; }
+  .usage-chip.zero b { color: var(--danger); }
+
+  /* ===== Чат ===== */
+  #chat { flex: 1; overflow-y: auto; padding: 8px 4px 16px; display: flex; flex-direction: column; gap: 14px; }
+  #chat::-webkit-scrollbar { width: 6px; }
+  #chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 3px; }
+  .msg { display: flex; gap: 10px; max-width: 88%; animation: fadeUp .35s ease both; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .avatar { width: 34px; height: 34px; border-radius: 11px; flex: none; display: grid; place-items: center; font-size: 17px; }
+  .msg.assistant .avatar { background: linear-gradient(135deg, var(--accent1), var(--accent2)); }
+  .msg.user .avatar { background: rgba(255,255,255,.1); border: 1px solid var(--stroke); }
+  .bubble { padding: 12px 16px; border-radius: var(--radius); line-height: 1.55; font-size: 15px; overflow-wrap: anywhere; }
+  .msg.assistant .bubble { background: var(--glass); border: 1px solid var(--stroke); backdrop-filter: blur(10px); border-top-left-radius: 6px; }
+  .msg.user .bubble { background: linear-gradient(135deg, rgba(124,92,255,.85), rgba(0,180,255,.75)); border-top-right-radius: 6px; color: #fff; }
+  .msg.error .bubble { background: rgba(255,107,125,.12); border: 1px solid rgba(255,107,125,.4); color: #ffc9d1; }
+  .bubble .thumb { max-width: 220px; border-radius: 10px; margin-top: 8px; display: block; }
+
+  /* ===== Markdown-контент ===== */
+  .md h1, .md h2, .md h3 { margin: 12px 0 8px; }
+  .md h3 { font-size: 17px; }
+  .md p { margin: 8px 0; }
+  .md ul, .md ol { margin: 8px 0 8px 22px; }
+  .md li { margin: 4px 0; }
+  .md blockquote {
+    border-left: 3px solid var(--accent1); background: rgba(124,92,255,.14);
+    padding: 10px 14px; border-radius: 0 10px 10px 0; margin: 10px 0; color: #d7d9ff;
+  }
+  .md code:not(pre code) { background: rgba(0,212,255,.14); padding: 2px 6px; border-radius: 6px; font-size: 13.5px; }
+  .md table { border-collapse: collapse; margin: 10px 0; width: 100%; font-size: 14px; }
+  .md th, .md td { border: 1px solid var(--stroke); padding: 7px 10px; text-align: left; }
+  .md th { background: rgba(255,255,255,.07); }
+  .md a { color: var(--accent2); }
+  .md img { max-width: 100%; border-radius: 10px; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+  .code-block { margin: 10px 0; border: 1px solid var(--stroke); border-radius: 12px; overflow: hidden; background: #0a0d1d; }
+  .code-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px 6px 14px; background: rgba(255,255,255,.05); font-size: 12px; color: var(--muted); }
+  .copy-btn {
+    border: 1px solid var(--stroke); background: rgba(255,255,255,.06); color: var(--muted);
+    font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: pointer; transition: .15s;
+  }
+  .copy-btn:hover { color: var(--text); background: rgba(255,255,255,.14); }
+  .code-block pre { padding: 12px 14px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+
+  /* ===== Индикатор печати ===== */
+  .typing { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .dots { display: flex; gap: 4px; }
+  .dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: pulse 1.2s ease-in-out infinite; }
+  .dots span:nth-child(2) { animation-delay: .18s; }
+  .dots span:nth-child(3) { animation-delay: .36s; }
+  @keyframes pulse { 0%,60%,100% { opacity: .25; transform: scale(.75); } 30% { opacity: 1; transform: scale(1.15); } }
+
+  /* ===== Плашка лимита ===== */
+  #limitBanner {
+    display: none; background: rgba(255,107,125,.12); border: 1px solid rgba(255,107,125,.4);
+    color: #ffc9d1; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; margin-bottom: 10px; text-align: center;
+  }
+  #limitBanner.on { display: block; }
+
+  /* ===== Поле ввода ===== */
+  .composer { padding: 6px 0 18px; }
+  .preview { display: none; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .preview.on { display: flex; }
+  .preview img { height: 56px; border-radius: 10px; border: 1px solid var(--stroke); }
+  .preview .name { font-size: 12px; color: var(--muted); flex: 1; }
+  .input-row {
+    display: flex; gap: 10px; align-items: flex-end; background: var(--glass);
+    border: 1px solid var(--stroke); border-radius: 20px; padding: 10px 12px; backdrop-filter: blur(12px);
+  }
+  textarea {
+    flex: 1; background: transparent; border: 0; outline: 0; color: var(--text);
+    font: inherit; font-size: 15px; resize: none; max-height: 140px; line-height: 1.5;
+  }
+  textarea::placeholder { color: var(--muted); }
+  .icon-btn {
+    width: 40px; height: 40px; flex: none; border-radius: 12px; border: 1px solid var(--stroke);
+    background: rgba(255,255,255,.05); color: var(--muted); font-size: 17px; cursor: pointer;
+    transition: transform .15s, background .15s;
+  }
+  .icon-btn:hover { transform: translateY(-2px); background: rgba(255,255,255,.12); }
+  #sendBtn {
+    width: 44px; height: 44px; border: 0; border-radius: 14px; color: #fff; font-size: 18px; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent1), var(--accent2));
+    box-shadow: 0 6px 18px rgba(124,92,255,.4); transition: transform .15s, opacity .2s;
+  }
+  #sendBtn:hover:not(:disabled) { transform: translateY(-2px) scale(1.04); }
+  #sendBtn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ===== Модальное окно полноэкранного режима ===== */
+  .overlay {
+    position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,8,20,.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    opacity: 0; pointer-events: none; transition: opacity .35s ease;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .modal-card {
+    position: relative; text-align: center; padding: 44px 48px; border-radius: 24px;
+    background: rgba(20,24,48,.75); border: 1px solid var(--stroke);
+    box-shadow: 0 30px 80px rgba(0,0,0,.5);
+    transform: translateY(18px) scale(.96); transition: transform .4s ease;
+  }
+  .overlay.show .modal-card { transform: none; }
+  .modal-card h2 { margin: 14px 0 8px; font-size: 24px; }
+  .modal-card p { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 320px; }
+  .modal-icon { font-size: 44px; }
+  #fsGo {
+    padding: 14px 34px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 600; color: #fff;
+    cursor: pointer; background: linear-gradient(135deg, var(--accent1), var(--accent2));
+    box-shadow: 0 10px 28px rgba(124,92,255,.45); transition: transform .15s;
+  }
+  #fsGo:hover { transform: translateY(-2px) scale(1.03); }
+  .modal-close {
+    position: absolute; top: 12px; right: 14px; width: 34px; height: 34px; border-radius: 10px;
+    border: 1px solid var(--stroke); background: rgba(255,255,255,.06); color: var(--muted);
+    font-size: 15px; cursor: pointer; transition: .15s;
+  }
+  .modal-close:hover { color: var(--text); background: rgba(255,255,255,.14); }
+
+  /* ===== Тост ===== */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; z-index: 60;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(20,24,48,.92); border: 1px solid var(--stroke);
+    padding: 10px 18px; border-radius: 12px; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: .3s; backdrop-filter: blur(10px);
+  }
+  #toast.on { opacity: 1; transform: translateX(-50%); }
+
+  @media (max-width: 640px) {
+    .msg { max-width: 100%; }
+    .usage-chip { font-size: 11px; padding: 7px 10px; }
+    .modal-card { padding: 32px 26px; margin: 0 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">🎓</div>
+      <div>Home Task<div class="sub">ИИ-решебник домашних заданий</div></div>
+    </div>
+    <div class="usage-chip" id="usageChip">
+      <b id="usageText">Осталось: 50 / 50</b>
+      <div class="t" id="usageTimer">лимит не активирован</div>
+    </div>
+  </header>
+
+  <main id="chat"></main>
+
+  <div id="limitBanner"></div>
+
+  <div class="composer">
+    <div class="preview" id="preview">
+      <img id="previewImg" alt="Превью">
+      <div class="name" id="previewName"></div>
+      <button class="icon-btn" id="previewRemove" title="Убрать фото">✕</button>
+    </div>
+    <div class="input-row">
+      <button class="icon-btn" id="attachBtn" title="Прикрепить фото задания">📎</button>
+      <textarea id="input" rows="1" placeholder="Напишите задание или пришлите фото…"></textarea>
+      <button id="sendBtn" title="Отправить">➤</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+  </div>
+</div>
+
+<!-- Модальное окно полноэкранного режима -->
+<div class="overlay" id="fsModal">
+  <div class="modal-card">
+    <button class="modal-close" id="fsClose" title="Не сейчас">✕</button>
+    <div class="modal-icon">⛶</div>
+    <h2>Открыть на весь экран</h2>
+    <p>Так удобнее разбирать задания: больше места для формул, фото и пошаговых решений.</p>
+    <button id="fsGo">На весь экран</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<script>
+'use strict';
+
+const $ = s => document.querySelector(s);
+const chatEl = $('#chat');
+const input = $('#input');
+const sendBtn = $('#sendBtn');
+const attachBtn = $('#attachBtn');
+const fileInput = $('#fileInput');
+const previewEl = $('#preview');
+const previewImg = $('#previewImg');
+const previewName = $('#previewName');
+const previewRemove = $('#previewRemove');
+const usageText = $('#usageText');
+const usageTimer = $('#usageTimer');
+const usageChip = $('#usageChip');
+const banner = $('#limitBanner');
+const toastEl = $('#toast');
+
+const STORE_KEY = 'hometask_usage_v1';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+let usage = { remaining: 50, limit: 50, firstAt: 0 };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+  if (saved && typeof saved.remaining === 'number') usage = saved;
+} catch (_) {}
+if (!usage.limit) usage.limit = 50;
+
+let history = [];
+let pendingImage = null;
+let busy = false;
+
+/* ---------- Утилиты ---------- */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function saveUsageLocal() { localStorage.setItem(STORE_KEY, JSON.stringify(usage)); }
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => toastEl.classList.remove('on'), 3200);
+}
+function scrollToBottom() { chatEl.scrollTop = chatEl.scrollHeight; }
+function fmtCountdown(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+}
+function fmtHuman(ms) {
+  const totalMin = Math.max(0, Math.ceil(ms / 60000));
+  const h = Math.floor(totalMin / 60), m = totalMin % 60;
+  return (h ? h + ' ч ' : '') + m + ' мин';
+}
+
+/* ---------- Настройка Markdown + KaTeX ---------- */
+marked.use({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    code({ text, lang }) {
+      const label = lang ? escapeHtml(lang) : 'код';
+      return '<div class="code-block"><div class="code-head"><span>' + label +
+        '</span><button class="copy-btn" type="button">Копировать</button></div>' +
+        '<pre><code>' + escapeHtml(text) + '</code></pre></div>';
+    }
+  }
+});
+
+function renderMath(el) {
+  if (window.renderMathInElement) {
+    renderMathInElement(el, {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false },
+        { left: '\
+$$
+', right: '\
+$$
+', display: true },
+        { left: '\$', right: '\$', display: false }
+      ],
+      throwOnError: false
+    });
+  }
+}
+
+function renderMarkdown(text) {
+  const html = DOMPurify.sanitize(marked.parse(text), { ADD_ATTR: ['class', 'type'] });
+  const wrap = document.createElement('div');
+  wrap.className = 'md';
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+  renderMath(wrap);
+  return wrap;
+}
+
+/* ---------- Индикатор лимита ---------- */
+function tickUsage() {
+  if (usage.firstAt && Date.now() - usage.firstAt >= DAY_MS) {
+    usage = { remaining: usage.limit, limit: usage.limit, firstAt: 0 };
+    saveUsageLocal();
+  }
+  updateUsageUI();
+}
+setInterval(tickUsage, 1000);
+
+function updateUsageUI() {
+  usageText.textContent = 'Осталось: ' + usage.remaining + ' / ' + usage.limit;
+  usageChip.classList.toggle('zero', usage.remaining <= 0);
+  usageChip.classList.toggle('warn', usage.remaining > 0 && usage.remaining <= 5);
+  if (usage.firstAt && usage.remaining < usage.limit) {
+    usageTimer.textContent = 'обновление: ' + fmtCountdown(usage.firstAt + DAY_MS - Date.now());
+  } else {
+    usageTimer.textContent = 'лимит не активирован';
+  }
+  const exhausted = usage.remaining <= 0;
+  sendBtn.disabled = exhausted || busy;
+  if (exhausted && usage.firstAt) {
+    banner.textContent = '🚫 Лимит исчерпан. Доступ возобновится через ' +
+      fmtHuman(usage.firstAt + DAY_MS - Date.now()) + '.';
+    banner.classList.add('on');
+  } else {
+    banner.classList.remove('on');
+  }
+}
+
+/* ---------- Сообщения ---------- */
+function addUserMessage(text, image) {
+  const msg = document.createElement('div');
+  msg.className = 'msg user';
+  msg.innerHTML = '<div class="avatar">🧑</div><div class="bubble"></div>';
+  const bubble = msg.querySelector('.bubble');
+  if (text) bubble.appendChild(document.createTextNode(text));
+  if (image) {
+    const img = document.createElement('img');
+    img.src = image;
+    img.className = 'thumb';
+    bubble.appendChild(img);
+  }
+  chatEl.appendChild(msg);
+  scrollToBottom();
+}
+
+function addAssistantMessage(markdown) {
+  const msg = document.createElement('div');
+  msg.className = 'msg assistant';
+  msg.innerHTML = '<div class="avatar">🤖</div><div class="bubble"></div>';
+  msg.querySelector('.bubble').appendChild(renderMarkdown(markdown));
+  chatEl.appendChild(msg);
+  scrollToBottom();
+}
+
+function addErrorBubble(text) {
+  const msg = document.createElement('div');
+  msg.className = 'msg error';
+  msg.innerHTML = '<div class="avatar">⚠️</div><div class="bubble">' + escapeHtml(text) + '</div>';
+  chatEl.appendChild(msg);
+  scrollToBottom();
+}
+
+function addTyping() {
+  const msg = document.createElement('div');
+  msg.className = 'msg assistant';
+  msg.innerHTML = '<div class="avatar">🤖</div><div class="bubble"><div class="typing">ИИ думает' +
+    '<div class="dots"><span></span><span></span><span></span></div></div></div>';
+  chatEl.appendChild(msg);
+  scrollToBottom();
+  return msg;
+}
+
+/* ---------- Отправка ---------- */
+async function send() {
+  if (busy) return;
+  const text = input.value.trim();
+  if (!text && !pendingImage) return;
+  if (usage.remaining <= 0) { tickUsage(); return; }
+
+  busy = true;
+  sendBtn.disabled = true;
+
+  addUserMessage(text, pendingImage);
+  history.push({ role: 'user', content: text || 'Разбери задание на фото.' });
+  const image = pendingImage;
+  clearPreview();
+  input.value = '';
+  autosize();
+
+  const typing = addTyping();
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: history, image })
+    });
+    const data = await resp.json().catch(() => ({}));
+
+    if (resp.status === 429) {
+      history.pop();
+      if (typeof data.remaining === 'number') {
+        usage.remaining = data.remaining;
+        usage.firstAt = data.resetAt ? data.resetAt - DAY_MS : usage.firstAt;
+        saveUsageLocal();
+      }
+      typing.remove();
+      addErrorBubble(data.message || 'Лимит исчерпан. Попробуйте позже.');
+      return;
+    }
+    if (!resp.ok) throw new Error(data.message || 'Ошибка сервера. Попробуйте ещё раз.');
+
+    usage.remaining = data.remaining;
+    usage.firstAt = data.resetAt ? data.resetAt - DAY_MS : 0;
+    saveUsageLocal();
+
+    typing.remove();
+    history.push({ role: 'assistant', content: data.reply });
+    addAssistantMessage(data.reply);
+  } catch (err) {
+    history.pop();
+    typing.remove();
+    addErrorBubble(err.message || 'Не удалось получить ответ.');
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    tickUsage();
+  }
+}
+
+/* ---------- Ввод и вложения ---------- */
+function autosize() {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+}
+input.addEventListener('input', autosize);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+sendBtn.addEventListener('click', send);
+
+function loadImage(file) {
+  if (!file || !file.type.startsWith('image/')) { toast('Можно прикрепить только изображение'); return; }
+  if (file.size > 12 * 1024 * 1024) { toast('Файл слишком большой (макс. 12 МБ)'); return; }
+  const reader = new FileReader();
+  reader.onload = () => { pendingImage = reader.result; renderPreview(); };
+  reader.readAsDataURL(file);
+}
+function renderPreview() {
+  if (pendingImage) {
+    previewImg.src = pendingImage;
+    previewName.textContent = 'Фото задания прикреплено';
+    previewEl.classList.add('on');
+  } else {
+    previewEl.classList.remove('on');
+  }
+}
+function clearPreview() { pendingImage = null; renderPreview(); }
+
+attachBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) loadImage(fileInput.files[0]);
+  fileInput.value = '';
+});
+previewRemove.addEventListener('click', clearPreview);
+
+// Вставка скриншота из буфера обмена
+document.addEventListener('paste', e => {
+  for (const item of (e.clipboardData ? e.clipboardData.items : [])) {
+    if (item.type.startsWith('image/')) {
+      loadImage(item.getAsFile());
+      break;
+    }
+  }
+});
+
+/* ---------- Копирование кода ---------- */
+chatEl.addEventListener('click', e => {
+  const btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  const code = btn.closest('.code-block').querySelector('code');
+  navigator.clipboard.writeText(code.textContent).then(() => {
+    btn.textContent = 'Скопировано ✓';
+    setTimeout(() => { btn.textContent = 'Копировать'; }, 1500);
+  }).catch(() => toast('Не удалось скопировать'));
+});
+
+/* ---------- Полноэкранный режим ---------- */
+const fsModal = $('#fsModal');
+function showModal() { fsModal.classList.add('show'); }
+function hideModal() { fsModal.classList.remove('show'); }
+
+function goFullscreen() {
+  const el = document.documentElement;
+  const fn = el.requestFullscreen || el.webkitRequestFullscreen ||
+             el.mozRequestFullScreen || el.msRequestFullscreen;
+  if (!fn) { toast('Полноэкранный режим не поддерживается браузером'); return; }
+  try {
+    const p = fn.call(el);
+    if (p && p.catch) p.catch(() => toast('Браузер отклонил полноэкранный режим'));
+  } catch (_) {}
+}
+
+$('#fsGo').addEventListener('click', () => { goFullscreen(); hideModal(); });
+$('#fsClose').addEventListener('click', () => {
+  sessionStorage.setItem('fsDismissed', '1');
+  hideModal();
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement &&
+      sessionStorage.getItem('fsDismissed') !== '1') {
+    showModal();
+  }
+});
+if (sessionStorage.getItem('fsDismissed') !== '1') setTimeout(showModal, 600);
+
+/* ---------- Приветствие и старт ---------- */
+addAssistantMessage(
+  'Привет! Я — **Home Task**, твой ИИ-помощник по домашним заданиям 🤖\n\n' +
+  '> Пришли текст задачи или прикрепи 📎 фото задания — разберу по шагам, с формулами и ответом.\n\n' +
+  'У тебя **50 запросов в сутки** — счётчик в правом верхнем углу.'
+);
+tickUsage();
+</script>
+</body>
+</html>
