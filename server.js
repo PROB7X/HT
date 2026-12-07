@@ -1,200 +1,110 @@
-'use strict';
-
-const express = require('express');
-const path = require('path');
+const http = require('http');
 const fs = require('fs');
+const path = require('path');
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = 3434;
+const SECRET_PATH = path.join(__dirname, 'secret.json');
+const HTML_PATH = path.join(__dirname, 'index.html');
 
-// ---------- Настройки лимитов ----------
-const DAY_LIMIT = 50;                       // запросов в день
-const DAY_MS = 24 * 60 * 60 * 1000;         // 24 часа
-const HISTORY_LIMIT = 20;                   // сколько последних сообщений отправлять модели
-const MAX_INPUT_LEN = 8000;                 // максимальная длина одного сообщения
+// Память последних сообщений для связного диалога
+let chatHistory = [];
 
-// ---------- Конфигурация из secret.json ----------
-let config;
-try {
-  config = JSON.parse(fs.readFileSync(path.join(__dirname, 'secret.json'), 'utf8'));
-} catch (err) {
-  console.error('Не удалось прочитать secret.json:', err.message);
-  process.exit(1);
-}
-
-const API_KEY = String(config.p1 || '') + String(config.p2 || '');
-const BASE_URL = String(config.base_url || '').replace(/\/+$/, '');
-const CHAT_MODEL = config.chat_model;
-const SYSTEM_PROMPT = config.system_prompt || '';
-
-if (!API_KEY || API_KEY === 'sk-' || !BASE_URL || !CHAT_MODEL) {
-  console.error('Проверьте secret.json: заполните p2 (ключ), base_url и chat_model.');
-  process.exit(1);
-}
-
-// ---------- Учёт лимитов (в памяти + файл rate.json) ----------
-const RATE_FILE = path.join(__dirname, 'rate.json');
-let usage = {};
-try { usage = JSON.parse(fs.readFileSync(RATE_FILE, 'utf8')); } catch (_) { usage = {}; }
-
-let saveScheduled = false;
-function saveUsage() {
-  if (saveScheduled) return;
-  saveScheduled = true;
-  setTimeout(() => {
-    saveScheduled = false;
-    try { fs.writeFileSync(RATE_FILE, JSON.stringify(usage, null, 2)); }
-    catch (e) { console.error('Ошибка записи rate.json:', e.message); }
-  }, 300);
-}
-
-function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) return String(fwd).split(',')[0].trim();
-  return (req.socket && req.socket.remoteAddress) || 'unknown';
-}
-
-function getUsage(ip) {
-  const now = Date.now();
-  let u = usage[ip];
-  if (!u || typeof u !== 'object') u = usage[ip] = { count: 0, firstAt: 0 };
-  // Прошло 24 часа с первого запроса — сбрасываем лимит
-  if (u.firstAt && now - u.firstAt >= DAY_MS) {
-    u.count = 0;
-    u.firstAt = 0;
-    saveUsage();
-  }
-  return u;
-}
-
-function usagePayload(u) {
-  return {
-    remaining: Math.max(0, DAY_LIMIT - u.count),
-    limit: DAY_LIMIT,
-    resetAt: u.firstAt ? u.firstAt + DAY_MS : null
-  };
-}
-
-function fmtLeft(ms) {
-  const totalMin = Math.max(0, Math.ceil(ms / 60000));
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return (h ? h + ' ч ' : '') + m + ' мин';
-}
-
-// ---------- Middleware ----------
-app.use(express.json({ limit: '16mb' }));
-
-// Запрещаем скачивание служебных файлов
-app.use((req, res, next) => {
-  if (/^(\/secret\.json|\/rate\.json|\/package(-lock)?\.json|\/\.gitignore|\/server\.js)$/.test(req.path)) {
-    return res.status(403).end('Forbidden');
-  }
-  next();
-});
-
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
-app.use(express.static(__dirname, { index: false, dotfiles: 'deny' }));
-
-// ---------- Текущий лимит для интерфейса ----------
-app.get('/api/usage', (req, res) => {
-  res.json({ usage: usagePayload(getUsage(getClientIp(req))) });
-});
-
-// ---------- Чат ----------
-app.post('/api/chat', async (req, res) => {
+function loadSecret() {
   try {
-    const ip = getClientIp(req);
-    const u = getUsage(ip);
-
-    if (u.count >= DAY_LIMIT) {
-      const left = u.firstAt + DAY_MS - Date.now();
-      return res.status(429).json({
-        error: 'limit',
-        message: 'Лимит исчерпан. Доступ возобновится через ' + fmtLeft(left) + '.',
-        ...usagePayload(u)
-      });
-    }
-
-    const body = req.body || {};
-    const messages = Array.isArray(body.messages) ? body.messages : [];
-    const image = (typeof body.image === 'string' &&
-      /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(body.image))
-      ? body.image : null;
-
-    const history = messages
-      .filter(m => m && (m.role === 'user' || m.role === 'assistant') &&
-        typeof m.content === 'string' && m.content.length <= MAX_INPUT_LEN)
-      .slice(-HISTORY_LIMIT);
-
-    if (!history.length || history[history.length - 1].role !== 'user') {
-      return res.status(400).json({ error: 'empty', message: 'Пустой запрос.' });
-    }
-
-    // Собираем сообщения для API (OpenAI-совместимый формат)
-    const apiMessages = [{ role: 'system', content: SYSTEM_PROMPT }];
-    for (const m of history) apiMessages.push({ role: m.role, content: m.content });
-
-    if (image) {
-      const last = apiMessages[apiMessages.length - 1];
-      last.content = [
-        { type: 'text', text: last.content },
-        { type: 'image_url', image_url: { url: image } }
-      ];
-    }
-
-    // Запрос к нейросети
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 120000);
-    let response;
-    try {
-      response = await fetch(BASE_URL + '/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + API_KEY
-        },
-        body: JSON.stringify({
-          model: CHAT_MODEL,
-          messages: apiMessages,
-          temperature: 0.4,
-          max_tokens: 4096
-        }),
-        signal: controller.signal
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error('API ' + response.status + ': ' + errText.slice(0, 200));
-    }
-
-    const data = await response.json();
-    const reply = data.choices && data.choices[0] && data.choices[0].message &&
-      data.choices[0].message.content;
-    if (!reply) throw new Error('Модель вернула пустой ответ');
-
-    // Списание лимита — только после успешного ответа.
-    // firstAt ставится ровно в момент самого первого запроса.
-    if (!u.firstAt) u.firstAt = Date.now();
-    u.count += 1;
-    saveUsage();
-
-    res.json({ reply, ...usagePayload(u) });
+    const raw = fs.readFileSync(SECRET_PATH, 'utf8');
+    return JSON.parse(raw);
   } catch (err) {
-    console.error('Ошибка /api/chat:', err.message);
-    res.status(502).json({
-      error: 'upstream',
-      message: err.name === 'AbortError'
-        ? 'Нейросеть отвечала слишком долго, попробуйте ещё раз.'
-        : (err.message || 'Ошибка запроса к нейросети.')
-    });
+    console.error('Ошибка чтения secret.json:', err.message);
+    return null;
   }
+}
+
+const server = http.createServer(async (req, res) => {
+  // Отдача главной страницы
+  if (req.method === 'GET' && (req.url === '/' || req.url === '/index.html')) {
+    fs.readFile(HTML_PATH, (err, data) => {
+      if (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Ошибка загрузки index.html');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(data);
+    });
+    return;
+  }
+
+  // Эндпоинт общения с котиком
+  if (req.method === 'POST' && req.url === '/api/chat') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', async () => {
+      try {
+        const { message, mood } = JSON.parse(body || '{}');
+        const secret = loadSecret();
+
+        if (!secret || !secret.apiKey || secret.apiKey.includes('ВСТАВЬТЕ')) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({
+            reply: 'Мяу! Хозяин, ты забыл вписать мой секретный ключик в secret.json 🐾'
+          }));
+          return;
+        }
+
+        const systemContent = `${secret.systemPrompt}\nТекущее состояние котика: сытость ${mood.hunger}%, счастье ${mood.happiness}%, бодрость ${mood.energy}%. Учитывай это в ответе.`;
+
+        chatHistory.push({ role: 'user', content: message });
+        if (chatHistory.length > 10) {
+          chatHistory = chatHistory.slice(-10);
+        }
+
+        const apiUrl = `${secret.baseUrl.replace(/\/$/, '')}/chat/completions`;
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${secret.apiKey}`
+          },
+          body: JSON.stringify({
+            model: secret.model || 'qwen3.7-flash',
+            messages: [
+              { role: 'system', content: systemContent },
+              ...chatHistory
+            ],
+            temperature: secret.temperature ?? 0.85,
+            max_tokens: secret.maxTokens ?? 180
+          })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          console.error('Ошибка API:', data);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({
+            reply: 'Фр-р... Что-то голова закружилась, не могу сейчас ответить. Проверь ключ или баланс API 😿'
+          }));
+          return;
+        }
+
+        const reply = data.choices?.[0]?.message?.content?.trim() || 'Мур-мяу?';
+        chatHistory.push({ role: 'assistant', content: reply });
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ reply }));
+      } catch (err) {
+        console.error('Ошибка сервера:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ reply: 'Мяу... Ой, я споткнулся о проводок!' }));
+      }
+    });
+    return;
+  }
+
+  res.writeHead(404);
+  res.end('Not Found');
 });
 
-app.listen(PORT, () => {
-  console.log('Home Task запущен: http://localhost:' + PORT);
-  console.log('Лимит: ' + DAY_LIMIT + ' запросов / 24 ч (на IP), модель: ' + CHAT_MODEL);
+server.listen(PORT, () => {
+  console.log(`🐱 Котик-пет запущен: http://localhost:${PORT}`);
 });
